@@ -1,4 +1,4 @@
-using AutoMapper;
+﻿using AutoMapper;
 using SIS.Application.DTOs;
 using SIS.Application.Services.Interfaces;
 using SIS.Domain.Common.Interfaces;
@@ -10,11 +10,13 @@ namespace SIS.Infrastructure.Services
     {
         private readonly IUnitOfWork _uow;
         private readonly IMapper _mapper;
+        private readonly ILoggingClient _logger; // ← add this
 
-        public StudentService(IUnitOfWork uow, IMapper mapper)
+        public StudentService(IUnitOfWork uow, IMapper mapper, ILoggingClient logger)
         {
             _uow = uow;
             _mapper = mapper;
+            _logger = logger; // ← add this
         }
 
         public async Task<IEnumerable<StudentListDto>> GetAllAsync()
@@ -49,25 +51,12 @@ namespace SIS.Infrastructure.Services
             };*/
             return _mapper.Map<StudentDto>(student);
         }
-
         public async Task<StudentDto> CreateAsync(StudentCreateDto dto)
         {
-            /*var student = new Student
-            {
-                FirstName = dto.FirstName,
-                LastName = dto.LastName,
-                PhoneNumber = dto.PhoneNumber,
-                Age = dto.Age,
-                IsActive = dto.IsActive,
-                Password = dto.Password,
-                StudentNumber = dto.StudentNumber
-            };*/
             var student = _mapper.Map<Student>(dto);
-
             await _uow.Students.AddAsync(student);
 
-            // handle enrollments
-            foreach(var courseId in dto.CourseIds)
+            foreach (var courseId in dto.CourseIds)
             {
                 var sc = new StudentCourse { Student = student, CourseId = courseId };
                 await _uow.StudentCourses.AddAsync(sc);
@@ -75,20 +64,13 @@ namespace SIS.Infrastructure.Services
 
             await _uow.CompleteAsync();
 
-            // reload or map tracked student (StudentCourses should be tracked)
-            /*return new StudentDto
-             {
-                 Id = student.Id,
-                 FirstName = student.FirstName,
-                 LastName = student.LastName,
-                 PhoneNumber = student.PhoneNumber,
-                 Age = student.Age,
-                 IsActive = student.IsActive,
-                 StudentNumber = student.StudentNumber,
-                 CourseIds = dto.CourseIds
-             };*/
-            var result = _mapper.Map<StudentDto>(student);
-            return result;
+            // ← log after saving
+            await _logger.LogAsync(
+                $"Student {dto.FirstName} {dto.LastName} was created",
+                "System"
+            );
+
+            return _mapper.Map<StudentDto>(student);
         }
 
         public async Task UpdateAsync(StudentUpdateDto dto)
@@ -96,33 +78,27 @@ namespace SIS.Infrastructure.Services
             var student = await _uow.Students.GetStudentWithCoursesAsync(dto.Id);
             if (student == null) return;
 
-            /*student.FirstName = dto.FirstName;
-            student.LastName = dto.LastName;
-            student.PhoneNumber = dto.PhoneNumber;
-            student.Age = dto.Age;
-            student.IsActive = dto.IsActive;
-            student.Password = dto.Password;*/
-            // map updated fields onto existing entity
             _mapper.Map(dto, student);
-
             _uow.Students.Update(student);
 
-            // Replace enrollments: remove existing and add new
             var existing = student.StudentCourses ?? new List<StudentCourse>();
-            foreach(var sc in existing.ToList())
-            {
+            foreach (var sc in existing.ToList())
                 _uow.StudentCourses.Delete(sc);
-            }
 
-            foreach(var cid in dto.CourseIds)
+            foreach (var cid in dto.CourseIds)
             {
                 var sc = new StudentCourse { StudentId = dto.Id, CourseId = cid };
                 await _uow.StudentCourses.AddAsync(sc);
             }
 
             await _uow.CompleteAsync();
-        }
 
+            // ← log after updating
+            await _logger.LogAsync(
+                $"Student with ID {dto.Id} was updated",
+                "System"
+            );
+        }
         public async Task DeleteAsync(Guid id)
         {
             var student = await _uow.Students.GetStudentWithCoursesAsync(id);
@@ -137,6 +113,11 @@ namespace SIS.Infrastructure.Services
 
             _uow.Students.Delete(student);
             await _uow.CompleteAsync();
+            // ← log after deleting
+            await _logger.LogAsync(
+                $"Student with ID {id} was deleted",
+                "System"
+            );
         }
 
         public async Task<StudentDto?> GetByStudentNumberAsync(string studentNumber)

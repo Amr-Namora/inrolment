@@ -18,14 +18,18 @@ namespace SIS.Infrastructure.Services
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly IConfiguration _configuration;
+        private readonly ILoggingClient _logger; // ← add this
 
-        public AuthService(UserManager<ApplicationUser> userManager, 
-            SignInManager<ApplicationUser> signInManager,
-            IConfiguration configuration)
+        public AuthService(
+        UserManager<ApplicationUser> userManager,
+        SignInManager<ApplicationUser> signInManager,
+        IConfiguration configuration,
+        ILoggingClient logger) // ← add this
         {
             _userManager = userManager;
             _signInManager = signInManager;
             _configuration = configuration;
+            _logger = logger; // ← add this
         }
 
         public async Task<AuthResponse> RegisterAsync(RegisterRequest request)
@@ -36,25 +40,36 @@ namespace SIS.Infrastructure.Services
             if (!result.Succeeded)
                 return new AuthResponse(false, "", "User registration failed.");
 
-            return new AuthResponse (true, "", "User created successfully." );
+            // ← log after registration
+            await _logger.LogAsync(
+                $"New user registered: {request.Email}",
+                request.Email
+            );
+
+            return new AuthResponse(true, "", "User created successfully.");
         }
 
         public async Task<AuthResponse> LoginAsync(LoginRequest request)
         {
-            // For APIs using Cookies: PasswordSignInAsync handles everything
-            // For APIs using JWT: You would use CheckPasswordAsync here instead
             ApplicationUser user = await _signInManager.PasswordSignInAsync(
-                request.Email,
-                request.Password,
-                request.RememberMe,
-                lockoutOnFailure: false);
-            if(user == null)
+                request.Email, request.Password, request.RememberMe, lockoutOnFailure: false);
+
+            if (user == null)
                 return new AuthResponse(false, "", "Invalid login attempt.");
+
+            // ← log after login
+            await _logger.LogAsync(
+                $"User logged in: {request.Email}",
+                request.Email
+            );
+
             var token = GenerateJwtToken(user);
             return new AuthResponse(true, token, "Login successful.");
         }
+    }
 
-        public async Task LogoutAsync()
+
+    public async Task LogoutAsync()
         {
             await _signInManager.SignOutAsync();
         }

@@ -1,4 +1,4 @@
-using FluentValidation;
+﻿using FluentValidation;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -14,6 +14,8 @@ using SIS.Infrastructure.Repositories;
 using SIS.Infrastructure.Seeds;
 using SIS.Infrastructure.Services;
 using System.Text;
+// SIS.APIs/Program.cs
+using SIS.Infrastructure.Http; // ← add this at top
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -39,6 +41,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<IdentityDbContext>()
     .AddDefaultTokenProviders();
 
+
 builder.Services.AddAutoMapper(cfg => cfg.AddMaps(typeof(SIS.Application.Mapping.StudentProfile).Assembly));
 
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
@@ -51,6 +54,12 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 // Register MediatR (Points to the Application layer)
 builder.Services.AddMediatR(cfg =>
     cfg.RegisterServicesFromAssembly(typeof(SIS.Application.DTOs.StudentListDto).Assembly));
+
+// Add after existing service registrations:
+builder.Services.AddHttpClient<ILoggingClient, LoggingClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["LoggingService:BaseUrl"]!);
+});
 
 // F. Configure JWT Authentication
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
